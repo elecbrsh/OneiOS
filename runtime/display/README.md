@@ -219,10 +219,11 @@ so buffers the CPU cannot read lose nothing. Half-float frames keep the window p
 
 The choice: xnuhost's `display-present=ahb` (the default; docs/switches.md) sets bit 1 of the `options` message
 (`OPTION_PRESENT_AHB`), which comes right after the hello; the poster reads it before its first lock. In the helper's
-own environment `ONEIOS_DISPLAY_PRESENT=ahb|window` wins (a test by hand). Their child came from the Java half
-(`ASurfaceControl_fromJava`, Android 14); ours is made by the native half from the layer's window (API 29, their
-fallback) because the choice is known only after the hello, at the first post: so OneiOSDisplay.java is unchanged (its
-`finally` removes the layer, which takes the child with it).
+own environment `ONEIOS_DISPLAY_PRESENT=ahb|window` wins (a test by hand). On Android 14 and later, the helper
+uses `ASurfaceControl_fromJava` at runtime to create the child from the frame layer. It tries
+`ASurfaceControl_createFromWindow` when that API or child is unavailable. The Galaxy A57 log showed that the
+BLAST window alone could fail to provide a parent, after which the fallback window queue could wait nearly five
+seconds for a buffer. The Java helper and the JNI library must be staged together.
 
 The fallback: whatever is missing (the option, an 8-bit frame, `AHardwareBuffer_isSupported`, the child, one of the
 three allocations; later a lock, a post, or an in-flight completion timeout past `IN_FLIGHT_WAIT`), the helper says why

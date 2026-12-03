@@ -390,6 +390,7 @@ extern "C" {
     ) -> i32;
     fn AHardwareBuffer_unlock(buffer: *mut AHardwareBuffer, fence: *mut i32) -> i32;
     fn AHardwareBuffer_release(buffer: *mut AHardwareBuffer);
+    fn ASurfaceControl_create(parent: *mut ASurfaceControl, name: *const c_char) -> *mut ASurfaceControl;
     fn ASurfaceControl_createFromWindow(parent: *mut ANativeWindow, name: *const c_char) -> *mut ASurfaceControl;
     fn ASurfaceControl_release(sc: *mut ASurfaceControl);
     fn ASurfaceTransaction_create() -> *mut ASurfaceTransaction;
@@ -451,8 +452,22 @@ extern "C" fn completed(context: *mut c_void, stats: *mut ASurfaceTransactionSta
     (c.done)(fence);
 }
 
-/// xhd::present's NDK half on the layer's window: a child surface of it and three write-only buffers.
+/// An owned native reference to the Java layer, when the Android 14 NDK API is available.
+fn native_layer(env: Env, layer: Jobject) -> *mut ASurfaceControl {
+    // SAFETY: libandroid is linked here; this API is resolved at runtime to support older Android versions.
+    let symbol = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"ASurfaceControl_fromJava".as_ptr()) };
+    if symbol.is_null() {
+        return std::ptr::null_mut();
+    }
+    type FromJava = unsafe extern "C" fn(Env, Jobject) -> *mut ASurfaceControl;
+    // SAFETY: the symbol has this NDK signature; Java passes the valid SurfaceControl it just created.
+    let from_java = unsafe { std::mem::transmute::<*mut c_void, FromJava>(symbol) };
+    unsafe { from_java(env, layer) }
+}
+
+/// xhd::present's NDK half: a child surface of the frame layer and three write-only buffers.
 struct Ahb {
+    parent: *mut ASurfaceControl,
     window: *mut ANativeWindow,
     sc: *mut ASurfaceControl,
     buffers: [*mut AHardwareBuffer; xhd::present::SLOTS],
@@ -464,9 +479,9 @@ struct Ahb {
 unsafe impl Send for Ahb {}
 
 impl Ahb {
-    /// window: the layer's (owned by its Window, which outlives this: both are in nRun's Present, the window last).
-    fn new(window: *mut ANativeWindow, hz: i32) -> Ahb {
-        Ahb { window, sc: std::ptr::null_mut(), buffers: [std::ptr::null_mut(); xhd::present::SLOTS], hz }
+    /// The parent and window stay live until the present loop has released its child.
+    fn new(parent: *mut ASurfaceControl, window: *mut ANativeWindow, hz: i32) -> Ahb {
+        Ahb { parent, window, sc: std::ptr::null_mut(), buffers: [std::ptr::null_mut(); xhd::present::SLOTS], hz }
     }
 
     fn desc(width: u32, height: u32, format: i32) -> AHardwareBufferDesc {
@@ -493,10 +508,18 @@ impl xhd::present::Backend for Ahb {
     }
 
     fn open_child(&mut self) -> Result<(), String> {
-        // SAFETY: the layer's live window; a NUL-terminated name.
-        self.sc = unsafe { ASurfaceControl_createFromWindow(self.window, c"OneiOS frame".as_ptr()) };
+        let name = c"OneiOS frame";
+        // A Java BLASTBufferQueue's Surface can lack the native parent required by createFromWindow.
+        if !self.parent.is_null() {
+            // SAFETY: the JNI call owns a live parent reference, and the name is NUL-terminated.
+            self.sc = unsafe { ASurfaceControl_create(self.parent, name.as_ptr()) };
+        }
         if self.sc.is_null() {
-            return Err("ASurfaceControl_createFromWindow gave none".into());
+            // SAFETY: the layer's live window, and the name is NUL-terminated.
+            self.sc = unsafe { ASurfaceControl_createFromWindow(self.window, name.as_ptr()) };
+        }
+        if self.sc.is_null() {
+            return Err("could not create a child of the frame layer or window".into());
         }
         Ok(())
     }
@@ -627,11 +650,12 @@ impl run::Layer for Window {
 /// ready_path: SESSION/ready (--session), or null (--socket): the first post waits for it (xhd::hold_first). Until the
 /// first post the layer has no buffer and the OneOS boot screen under it shows.
 #[no_mangle]
-pub extern "C" fn Java_OneiOSDisplay_nRun(
+pub extern "C" fn Java_OneiOSDisplay_nRunLayer(
     env: Env,
     _type: Jobject,
     handle: Jlong,
     surface: Jobject,
+    layer: Jobject,
     format: Jint,
     dataspace: Jint,
     ready_path: Jstring,
@@ -651,9 +675,14 @@ pub extern "C" fn Java_OneiOSDisplay_nRun(
     // display-present (xnuhost's options, or ONEIOS_DISPLAY_PRESENT): write-only buffers on a child of the layer, else
     // the window; xhd::present chooses at the first post and falls back to the window by itself.
     let raw = window.0;
-    let env = std::env::var(xhd::present::ENV).ok();
-    let present = xhd::present::Present::new(window, Ahb::new(raw, c.hz), f.format, env);
+    let parent = native_layer(env, layer);
+    let present_env = std::env::var(xhd::present::ENV).ok();
+    let present = xhd::present::Present::new(window, Ahb::new(parent, raw, c.hz), f.format, present_env);
     let end = run::run(c.fd.as_fd(), f, &mut c.direct, &present, format, dataspace, ready, signal_fd, &stopping);
-    drop(present); // the child hidden and let go, then the window
+    drop(present);
+    if !parent.is_null() {
+        // SAFETY: the child has been detached and this releases our reference from ASurfaceControl_fromJava.
+        unsafe { ASurfaceControl_release(parent) };
+    }
     end as Jint
 }
