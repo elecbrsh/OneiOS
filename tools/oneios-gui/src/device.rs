@@ -287,7 +287,7 @@ pub fn classify_device(
         || mdl.contains("galaxy")
         || matches!(
             code.as_str(),
-            "e3q" | "dm3q" | "pa3q" | "pa2q" | "a56x" | "e1q" | "e2q"
+            "e3q" | "dm3q" | "pa3q" | "pa2q" | "a56x" | "a57x" | "e1q" | "e2q"
         )
     {
         return DevicePlatform::SamsungOneOs;

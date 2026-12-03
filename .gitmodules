@@ -1,4 +1,4 @@
 [submodule "app"]
 	path = app
-	url = https://github.com/akshaynexus/OneOS
-	branch = oneios
+	url = https://github.com/elecbrsh/OneOS.git
+	branch = feat/galaxy-a57

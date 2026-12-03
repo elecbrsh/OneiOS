@@ -435,6 +435,31 @@ fn s25_sensors() {
 }
 
 #[test]
+fn a57_sensors() {
+    let b = Base::new("a57");
+    b.zone(0, "CPUCL2", 43000);
+    b.zone(1, "CPUCL1", 43000);
+    b.zone(2, "CPUCL0", 43000);
+    b.zone(3, "G3D", 42000);
+    b.zone(4, "ISP", 41000);
+    b.zone(5, "NPU", 43000);
+    b.zone(6, "CP", 42000);
+    b.zone(7, "ac", 33900);
+    b.zone(8, "battery", 29800);
+    b.put("/sys/class/power_supply/battery/lrp", "342\n");
+    b.put("/sys/class/power_supply/battery/temp", "298\n");
+
+    let sensors = Sensors::find(&b.0).unwrap();
+    assert_eq!(sensors.zones.len(), 4);
+    let raw = sensors.read();
+    assert_eq!((raw.cpu, raw.gpu, raw.soc, raw.skin, raw.battery), (430, 420, 430, 342, 298));
+
+    b.zone(3, "G3D", 71000);
+    let raw = sensors.read();
+    assert_eq!((raw.soc, raw.soc_zone.as_str()), (710, "G3D"));
+}
+
+#[test]
 fn worker() {
     let _hw = crate::hw::settings_lock();
     let b = Base::new("worker");
@@ -677,8 +702,10 @@ fn treble_multi_soc_zones() {
     b.put("/sys/class/power_supply/mtk-gauge/capacity", "70\n");
     b.put("/sys/class/power_supply/mtk-gauge/temp", "325\n");
 
-    // Samsung Sensors::find does not recognize BIG/G3D/virtual-skin or mtk-gauge.
-    assert!(Sensors::find(&b.0).is_none());
+    // The Samsung file backend reads G3D. The remaining sensors use the Treble classifier.
+    let sensors = Sensors::find(&b.0).unwrap();
+    assert_eq!(sensors.zones.len(), 1);
+    assert_eq!(sensors.read().gpu, 612);
 
     // TrebleZones::find recognizes all of them and extracts kernel trips + skin zone.
     let tz = TrebleZones::find(&b.0).unwrap();
@@ -694,4 +721,16 @@ fn treble_multi_soc_zones() {
     assert_eq!(raw.soc_zone, "BIG");
     assert_eq!(raw.skin, 415);
     assert_eq!(raw.battery, 325);
+
+    let hw = crate::hw::settings_lock();
+    hw.configure(&crate::hw::HwSettings { fallback: Some(true), ..Default::default() });
+    let t = Thermal::open(&Options {
+        root: Some(b.0.clone()),
+        binder: Some(format!("{}/missing-binder", b.0)),
+        backend: crate::hw::Backend::Treble,
+        ..Options::default()
+    })
+    .unwrap();
+    assert_eq!(t.backend(), crate::hw::Backend::Treble);
+    assert_eq!(t.get().raw.cpu, 645);
 }

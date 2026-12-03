@@ -206,6 +206,10 @@ fn thermal_zone_classification_across_socs() {
     assert_eq!(classify_thermal_zone("mtktsbattery"), Some(ThermalClass::Battery));
 
     // Samsung Exynos (Xclipse / s5e*)
+    for kind in ["CPUCL0", "CPUCL1", "CPUCL2"] {
+        assert_eq!(classify_thermal_zone(kind), Some(ThermalClass::Cpu));
+    }
+    assert_eq!(classify_thermal_zone("CPUCL2-trip"), None);
     assert_eq!(classify_thermal_zone("MIF"), Some(ThermalClass::Ddr));
     assert_eq!(classify_thermal_zone("xclipse-0"), Some(ThermalClass::Gpu));
     assert_eq!(classify_thermal_zone("sgpu"), Some(ThermalClass::Gpu));

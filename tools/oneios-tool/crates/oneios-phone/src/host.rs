@@ -140,6 +140,29 @@ pub const TABLE: &[HostDevice] = &[
         takeover: false,
     },
     HostDevice {
+        name: "galaxy-a57",
+        label: "Galaxy A57 (SM-A576, Exynos s5e8865)",
+        models: &["SM-A576"],
+        devices: &["a57x"],
+        socs: &["s5e8865"],
+        platforms: &["s5e8865", "erd8865"],
+        config: &[
+            "gpu=auto",
+            "panel-fallback=1080x2340@120",
+            "width=720",
+            "height=1560",
+            "scale=2",
+            "hz=60",
+            "return-graceful-ms=4000",
+            "astc=0",
+            "hw-backend-display=treble",
+            "hw-backend-haptics=treble",
+            "hw-backend-fallback=1",
+        ],
+        env: &[],
+        takeover: false,
+    },
+    HostDevice {
         name: "xiaomi-mi-a3",
         label: "Xiaomi Mi A3 (laurel_sprout, SM6125)",
         models: &["Mi A3"],
@@ -324,6 +347,10 @@ mod tests {
         assert_eq!(name(&facts("SM-S942B", "m1s", "s5e9965", "s5e9965")), "galaxy-s26-exynos");
         assert_eq!(name(&facts("", "m1s", "", "")), "galaxy-s26-exynos");
         assert_eq!(name(&facts("SM-A566E", "a56x", "s5e8855", "s5e8855")), "galaxy-a56");
+        // Galaxy A57 (findings-SM-A576B-2026-12-02): by model, by codename alone, by platform alone.
+        assert_eq!(name(&facts("SM-A576B", "a57x", "erd8865", "s5e8865")), "galaxy-a57");
+        assert_eq!(name(&facts("", "a57x", "", "")), "galaxy-a57");
+        assert_eq!(name(&facts("", "", "erd8865", "")), "galaxy-a57");
         // Xiaomi Mi A3 (laurel_sprout, SM6125 / trinket): model, codename with empty ro.soc.model, SoC, and platform.
         assert_eq!(name(&facts("Mi A3", "laurel_sprout", "trinket", "SM6125")), "xiaomi-mi-a3");
         assert_eq!(name(&facts("", "laurel_sprout", "trinket", "")), "xiaomi-mi-a3");

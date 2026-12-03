@@ -2642,10 +2642,11 @@ only, refused during a session: the phone's hardware as its running kernel was g
 (default `phone-hw`): `fdt.dtb` (`/sys/firmware/fdt`, the flattened tree the bootloader handed Linux; checked for its
 magic; `dtc -I dtb -O dts` decompiles it), `cmdline.txt`, `version.txt`, `cpuinfo.txt`, `meminfo.txt`, `iomem.txt`
 (root: real addresses), `partitions.txt`, `interrupts.txt`, `cpuregs.txt` (MIDR and REVIDR of cpu0-7 by name),
-`drm.txt` (`/sys/class/drm/card0-DSI-1/{status,modes}`), `by-name.txt` (`ls -l /dev/block/by-name`), `props.txt`,
+`drm.txt` (named DSI connectors on `card0` and `card1`, including the A57's `card1-DSI-1`),
+`by-name.txt` (`ls -l /dev/block/by-name`), `props.txt`,
 `modules.txt` (`/proc/modules`), `hyp.txt` (`ls -lZ` of `/dev/gunyah`, `/dev/kvm`, `/dev/udmabuf` and AVF's
 `crosvm`, `vm`, `pvmfw.img` by name; the hypervisor's properties; the package manager's virtualization features),
-`avf.txt` (`vm info`, `crosvm version`, `crosvm run --help`: queries, no VM is made, 20 s each), `treble.txt` (Project Treble probe: named-file reads of `/vendor/etc/vintf/manifest.xml`, `/odm/etc/vintf/manifest.xml`, `/dev/kgsl-3d0`, `/dev/dri/renderD128..129`, `/dev/dri/card0..3`, `/dev/mali0`, `/dev/pvrsrvkm`, `/dev/udmabuf`, `/dev/dma_heap/system`, and named backlight/LED nodes; [docs/treble.md](../../docs/treble.md)) and `config.gz`
+`gpu.txt` (2026-12-02, from the A57: `ls -lZ` of `/dev/dri/card0`, `card1`, `renderD128`, `renderD129` and `/dev/udmabuf` by name; `uevent` of `card0` and `card1`; the vendor GPU files `/sys/kernel/gpu/gpu_model`, `gpu_clock`, `gpu_max_clock`, `gpu_min_clock`, `gpu_freq_table`, `gpu_governor`, `gpu_busy`, `gpu_tmu` by name; `ro.hardware.egl`, `ro.hardware.vulkan`, `ro.hwui.use_vulkan`; the GPU lines of `/proc/modules`; SurfaceFlinger's `GLES:` renderer line; the amdgpu device figures need an ioctl and are xnuhost's `gpu: amdgpu on ...` line), `avf.txt` (`vm info`, `crosvm version`, `crosvm run --help`: queries, no VM is made, 20 s each), `treble.txt` (Project Treble probe: named-file reads of `/vendor/etc/vintf/manifest.xml`, `/odm/etc/vintf/manifest.xml`, `/dev/kgsl-3d0`, `/dev/dri/renderD128..129`, `/dev/dri/card0..3`, `/dev/mali0`, `/dev/pvrsrvkm`, `/dev/udmabuf`, `/dev/dma_heap/system`, and named backlight/LED nodes; [docs/treble.md](../../docs/treble.md)) and `config.gz`
 (`/proc/config.gz`, also unpacked to `kernel.config`); `hw.txt` lists what came. One script for the texts (each after
 a `=== NAME` line, each in a subshell whose stdin is /dev/null: on the fork's phone `vm info` waited on the script's
 own stdin for ever), one `exec-out` per binary. Named files only (`hw::tests::the_script_reads_named_files_only`; 3

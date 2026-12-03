@@ -385,9 +385,12 @@ impl Group {
         // (and hides real spikes).
         if kind.starts_with("cpu-hw-trip-") {
             None
-        } else if kind.starts_with("cpu-") || kind.starts_with("cpuss-") {
+        } else if kind.starts_with("cpu-")
+            || kind.starts_with("cpuss-")
+            || matches!(kind, "CPUCL0" | "CPUCL1" | "CPUCL2")
+        {
             Some(Group::Cpu)
-        } else if kind.starts_with("gpuss-") {
+        } else if kind.starts_with("gpuss-") || kind == "G3D" {
             Some(Group::Gpu)
         } else if kind == "ddr" {
             Some(Group::Ddr)
@@ -458,8 +461,8 @@ fn median(mut v: Vec<i32>) -> i32 {
 }
 
 impl Sensors {
-    /// Finds the zones of interest under root/sys/class/thermal (cpu-*, cpuss-*, gpuss-*, ddr, xo-therm). None when no
-    /// sensor of any kind can be read (no zone, no thermistor, no battery temperature).
+    /// Finds the zones of interest under root/sys/class/thermal (cpu-*, cpuss-*, gpuss-*, ddr, xo-therm, and Exynos
+    /// CPUCL0/1/2 and G3D). None when no zone, thermistor or battery temperature can be read.
     pub fn find(root: &str) -> Option<Sensors> {
         let dir = format!("{root}/sys/class/thermal");
         let (mut passive, mut hot, mut zones) = (Vec::new(), Vec::new(), Vec::new());

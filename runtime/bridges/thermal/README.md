@@ -28,8 +28,8 @@ are 50-60 C above it. This bridge does, inside xnuhost only.
 
 | Reading | Node | Note |
 |---|---|---|
-| cpu | the hottest genuine `cpu-*` / `cpuss-*` temperature zone of `/sys/class/thermal` | millidegrees; an off sensor (-273 C) is skipped; `cpu-hw-trip-*` hardware trip pseudo-zones are excluded |
-| gpu | the hottest `gpuss-*` zone | |
+| cpu | the hottest live `cpu-*`, `cpuss-*` or Exynos `CPUCL0`/`CPUCL1`/`CPUCL2` zone of `/sys/class/thermal` | millidegrees; an off sensor (-273 C) is skipped; `cpu-hw-trip-*` hardware trip pseudo-zones are excluded |
+| gpu | the hottest `gpuss-*` or Exynos `G3D` zone | |
 | ddr, xo | `ddr`, `xo-therm` | |
 | soc | the hottest of cpu, gpu, ddr, with the zone's name | |
 | ap (board) | `/sys/class/sec/sec-ap-thermistor/temperature` | tenths; Samsung's board thermistor by the SoC |
@@ -45,7 +45,7 @@ Read every 5 s from xnuhost's start (about 40 files), whether or not iOS listens
 Only the sensors differ: the levels, the hysteresis, xnuhost's step and the load line are the same code for both
 (the policy is fix-ram-locked's and not touched here).
 
-- **samsung** (the default): the table above, unchanged.
+- **samsung** (the default): the sysfs sensors in the table above.
 - **treble**: the thermal HAL `android.hardware.thermal.IThermal/default` by name from servicemanager (`hal/`),
   one `getTemperatures()` (code 3 of the frozen `IThermal.aidl`) per reading. `thermal::from_hal`: cpu and gpu the
   hottest of their `TemperatureType`, soc the hottest of CPU, GPU and SOC (its name in `soc_zone`), battery, and the

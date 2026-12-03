@@ -85,7 +85,7 @@ const NONE: &[&str] = &[];
 //     here. Marks as in docs/s25.md: [F] read from the source named, [I] inferred, [U] unknown until a phone shows it.
 // Match strings: the model prefixes and codenames are the phone gates' (scripts/port/verify-host.sh, docs/a56-oneos-fork.md);
 // a SoC or platform match alone means "this SoC's entry" (the S24 and S24+ on SM8650 get the S24 Ultra's: pen=auto finds no pen there).
-static TABLE: [HostDevice; 9] = [
+static TABLE: [HostDevice; 10] = [
     // The home device. [F] SM-S928*, e3q, SM8650 (verify-host.sh, the OneOS fork's gate); platform pineapple [F] (the
     // stock device tree, qcom/pineapple-v2.dts, docs/hardware.md). Defaults: pen=auto, encoder=auto (below).
     // The model prefix takes every S24 Ultra model number (docs/hardware.md 7h, "The S24 Ultra's models"; the record
@@ -286,6 +286,37 @@ static TABLE: [HostDevice; 9] = [
             "hz=60",
             "return-graceful-ms=4000",
             "astc=0",
+            "hw-backend-haptics=treble",
+            "hw-backend-fallback=1",
+        ],
+        env: NONE,
+        takeover: false,
+    },
+    // docs/a57.md, profiles/host-galaxy-a57-s5e8865.toml. [F] SM-A576B, a57x, ro.soc.model s5e8865, platform erd8865
+    // (oneios-s25-probe-20261202-223009: One UI 9.0, Android 17, kernel 6.12.69 4 KiB pages, KernelSU). Exynos: no KGSL, so
+    // gpu=auto falls back to 2D unless the amdgpu renderer self-tests (Xclipse 550, sgpu on renderD128 [F]; device id is [U]:
+    // not read yet). 1080x2340 panel, 120 Hz top mode, 450 dpi [F]; the guest frame follows the A56 row (720x1560 @2x, 60 Hz).
+    // Haptics: sec_vibrator_inputff has FF_PERIODIC/FF_CONSTANT/FF_CUSTOM but no FF_SINE [F] and the AIDL vibrator HAL is
+    // registered [F]: treble with fallback, as the A56. Touch: sec_touchscreen event4 (direct, 0..4095, 10 slots) [F].
+    // The built-in DSI connector is on exynos-drm card1; sgpu owns card0. Use the multi-card display lookup.
+    // Not booted. CPU: 3x A520 + 5x A720, SVE2 yes, SME no [F]; whether iOS 27 code on this host needs SME is [U].
+    HostDevice {
+        name: "galaxy-a57",
+        label: "Galaxy A57 (SM-A576, Exynos s5e8865)",
+        models: &["SM-A576"],
+        devices: &["a57x"],
+        socs: &["s5e8865"],
+        platforms: &["s5e8865", "erd8865"],
+        config: &[
+            "gpu=auto",
+            "panel-fallback=1080x2340@120",
+            "width=720",
+            "height=1560",
+            "scale=2",
+            "hz=60",
+            "return-graceful-ms=4000",
+            "astc=0",
+            "hw-backend-display=treble",
             "hw-backend-haptics=treble",
             "hw-backend-fallback=1",
         ],

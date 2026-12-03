@@ -1,0 +1,61 @@
+# Host profile for OneiOS on the Galaxy A57 (SM-A576B, a57x, Exynos s5e8865). Not Apple's IPSW profile.
+# A record for the port docs; no code reads it. What xnuhost does differently on this phone comes from its row in
+# runtime/bridges/hw/host_device.rs (galaxy-a57, the source of truth). OneOS selects the guest IPSW separately.
+# Observations are from oneios-s25-probe-20261202-223009.tar.gz and the earlier
+# OneOS probe findings of 2026-12-02. The phone passed host preflight and returned to One UI after a hosted iOS 16.5 session.
+
+[host]
+label = "Galaxy A57"
+model_prefix = "SM-A576"
+codename = "a57x"
+soc = "s5e8865"
+platform = "erd8865"      # [F] ro.board.platform
+form = "bar"
+
+[firmware]
+build = "A576BXXU6BZIE"   # [F] CP2A.260605.016, security patch 2026-09-05
+android = "17 (SDK 37)"
+one_ui = "9.0 (90000)"
+kernel = "6.12.69-android16-6-pab97488-abogkiA576BXXU6BZIE-4k"   # [F] 4 KiB pages
+root = "KernelSU (ksud samsung-v2.2, uapi 5), su -c id: uid 0, u:r:ksu:s0"
+selinux = "enforcing"
+
+[cpu]
+# [F] 8 cores: cpu0-2 Cortex-A520 (MIDR 0x410fd801), cpu3-7 Cortex-A720 (0x410fd811). SVE yes, SVE2 yes, BF16, I8MM;
+# SME, SME2, MOPS no. CPU policy capacities and maximum frequencies: 358 / 1.95 GHz (0-2), 914 / 2.60 GHz (3-6),
+# 1024 / 2.91 GHz (7).
+nvcpu_default = 8
+note = "39-bit user VA, 4 KiB pages and hardware PAC. SME is absent."
+
+[gpu]
+# [F] Samsung Xclipse 550, kernel driver sgpu on /dev/dri/renderD128, /dev/udmabuf present.
+# [U] the amdgpu device id, family and GFX IP version.
+path = "gpu=auto: Xclipse acceleration requires a compatible guest GPU add-on and a passing amdgpu self-test"
+status = "sgpu render node present; renderer acceptance unproven"
+
+[display]
+# [F] exynos-drm drives the built-in panel on card1-DSI-1. card0 belongs to sgpu.
+connector = "card1-DSI-1"
+backend = "treble"
+native_resolution = "1080x2340"
+refresh_hz = 120
+fallback = "1080x2340@120"
+backlight = "/sys/class/backlight/panel, max_brightness 9180"   # [F]; One UI manual maximum [U]
+
+[thermal]
+cpu_zones = ["CPUCL0", "CPUCL1", "CPUCL2"]
+gpu_zone = "G3D"
+skin = "/sys/class/power_supply/battery/lrp"
+
+[input]
+# [F] sec_touchscreen event4 (INPUT_PROP_DIRECT, x/y 0..4095, 10 slots); sec_touchpad event5 (pointer, not direct);
+# gpio_keys event0 (Volume Up), s2mpu15-power-keys event1 (Volume Down, Power); sec_vibrator_inputff event3
+# (FF_PERIODIC, FF_CONSTANT, FF_CUSTOM, FF_GAIN: no FF_SINE). No S Pen.
+haptics = "AIDL vibrator HAL (android.hardware.vibrator.IVibrator/default registered)"
+
+[hal]
+# [F] registered AIDL services among others: IVibrator, IHealth, IPower, IThermal, IWifi, ISupplicant, IBluetoothHci.
+
+[switch]
+stage = "/data/local/tmp/oneios"
+session_abi = 1

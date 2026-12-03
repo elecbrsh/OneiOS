@@ -1467,6 +1467,14 @@ fn host_device() {
     assert!(c.host.is_none() && c.gpu == Gpu::Auto);
     assert!(rig.finish(Some(&props), Some("auto"), None).unwrap().host == find("galaxy-a56")); // and the command line on
     fs::remove_file(&conf).unwrap();
+    // The A57's display connector sits on card1, so it uses the Treble KMS card search.
+    let props = host_props(&dir, "a57", "SM-A576B", "s5e8865");
+    let c = rig.finish(Some(&props), None, None).unwrap();
+    assert_eq!(c.host, find("galaxy-a57"));
+    assert_eq!(c.hw.backend(Bridge::Display, Backend::Unset), Backend::Treble);
+    assert_eq!(c.hw.backend(Bridge::Thermal, Backend::Unset), Backend::Samsung);
+    let c = rig.finish(Some(&props), None, Some("hw-backend-display=samsung")).unwrap();
+    assert_eq!(c.hw.backend(Bridge::Display, Backend::Unset), Backend::Samsung);
     // Forced: a name wins over the phone's properties; a name that is not in the table is refused, and so is a
     // property file that cannot be read.
     let props = host_props(&dir, "s24u", "SM-S928B", "SM8650");

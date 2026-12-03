@@ -7,12 +7,14 @@
 //! - `/sys/firmware/fdt`, the flattened device tree the bootloader handed Linux (binary: `fdt.dtb`);
 //! - `/proc/cmdline`, `version`, `cpuinfo`, `meminfo`, `iomem` (root: the real addresses), `partitions`, `interrupts`;
 //! - each CPU's MIDR and REVIDR (`cpu0` to `cpu7` by name);
-//! - the panel's connector, `/sys/class/drm/card0-DSI-1/{status,modes}` (absent: nothing);
+//! - the panel's DSI connector on `card0` or `card1` (A57), by name;
 //! - the partitions' names, `ls -l /dev/block/by-name` (one folder of /dev, not of /sys or /proc);
 //! - a few properties (`getprop` by name), the loaded modules (`/proc/modules`);
 //! - for a VM under Qualcomm's hypervisor (the fork's native path; facts only here): `ls -lZ` of `/dev/gunyah`, `/dev/kvm`,
 //!   `/dev/udmabuf` and AVF's `crosvm`, `vm` and `pvmfw.img` by name, the hypervisor's properties, the package
 //!   manager's virtualization features; `vm info`, `crosvm version` and `crosvm run --help` (queries, no VM is made);
+//! - the GPU (`gpu.txt`): the DRM and udmabuf nodes by name, the vendor GPU sysfs files by name (sgpu on Exynos), the graphics
+//!   properties, the loaded GPU modules and SurfaceFlinger's renderer line (the A57: Xclipse 550 on `sgpu`);
 //! - the kernel's configuration, `/proc/config.gz` (also unpacked to `kernel.config`).
 //!
 //! Each text lands in DIR as its own file (`cmdline.txt`, ...), the tree as `fdt.dtb`, and `hw.txt` says what came.
@@ -32,7 +34,8 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("partitions.txt", "cat /proc/partitions"),
     ("interrupts.txt", "cat /proc/interrupts"),
     ("by-name.txt", "ls -l /dev/block/by-name"),
-    ("drm.txt", "for f in status modes; do echo \"card0-DSI-1/$f: $(cat /sys/class/drm/card0-DSI-1/$f 2>/dev/null | tr '\\n' ' ')\"; done"),
+    ("drm.txt", "for conn in card0-DSI-1 card1-DSI-1; do d=/sys/class/drm/$conn; \
+if [ -d \"$d\" ]; then for f in status modes; do echo \"$conn/$f: $(cat \"$d/$f\" 2>/dev/null | tr '\\n' ' ')\"; done; fi; done"),
     ("cpuregs.txt", "for n in 0 1 2 3 4 5 6 7; do d=/sys/devices/system/cpu/cpu$n/regs/identification; \
 echo \"cpu$n midr $(cat $d/midr_el1 2>/dev/null) revidr $(cat $d/revidr_el1 2>/dev/null)\"; done"),
     ("props.txt", "for p in ro.product.model ro.product.device ro.board.platform ro.bootloader ro.build.fingerprint \
@@ -57,6 +60,19 @@ for f in /dev/kgsl-3d0 /dev/dri/renderD128 /dev/dri/renderD129 /dev/dri/card0 /d
 /sys/class/backlight/backlight/max_brightness /sys/class/backlight/mtk_disp_backlight/max_brightness \
 /sys/class/leds/lcd-backlight/max_brightness; do \
 if [ -e \"$f\" ]; then echo \"present: $f\"; fi; done"),
+    // The GPU, by named nodes and one command (docs/a57.md; first run on an SM-A576B, 2026-12-02): the DRM minors and
+    // the sgpu/Xclipse node, the vendor GPU sysfs names the A57 listed, the properties, and what SurfaceFlinger's
+    // renderer says. No glob, no folder of /sys or /proc listed (the 2026-11-12 rule). The amdgpu device figures
+    // (AMDGPU_INFO_DEV_INFO: family, device id, GFX IP) need an ioctl and come from xnuhost's `gpu: amdgpu on ...` line.
+    ("gpu.txt", "for f in /dev/dri/card0 /dev/dri/card1 /dev/dri/renderD128 /dev/dri/renderD129 /dev/udmabuf; do \
+echo \"$f: $(ls -lZ $f 2>&1)\"; done; \
+for f in /sys/class/drm/card0/device/uevent /sys/class/drm/card1/device/uevent /sys/kernel/gpu/gpu_model \
+/sys/kernel/gpu/gpu_clock /sys/kernel/gpu/gpu_max_clock /sys/kernel/gpu/gpu_min_clock /sys/kernel/gpu/gpu_freq_table \
+/sys/kernel/gpu/gpu_governor /sys/kernel/gpu/gpu_busy /sys/kernel/gpu/gpu_tmu; do \
+if [ -r \"$f\" ]; then echo \"--- $f ---\"; cat \"$f\" 2>&1; fi; done; \
+for p in ro.hardware.egl ro.hardware.vulkan ro.hwui.use_vulkan ro.sys.kernelmemory.gmr.vendor_plugin; do echo \"$p=$(getprop $p)\"; done; \
+grep -i -E 'sgpu|amdgpu|mali|kgsl' /proc/modules; \
+dumpsys SurfaceFlinger | grep -E 'GLES: |RenderEngine chosen|vulkan_renderengine'"),
 ];
 
 /// The binary files, copied as they are: (file in DIR, the phone's file). `config.gz` is also unpacked to
@@ -168,6 +184,20 @@ mod tests {
         assert_eq!(s.matches(") </dev/null 2>&1\n").count(), TEXTS.len());
         for (_, remote) in BINARIES {
             assert!(!remote.contains('*') && remote.starts_with('/'), "{remote}");
+        }
+    }
+
+    #[test]
+    fn the_display_and_gpu_texts_name_their_nodes() {
+        let (_, drm) = TEXTS.iter().find(|(n, _)| *n == "drm.txt").expect("drm.txt");
+        assert!(drm.contains("for conn in card0-DSI-1 card1-DSI-1; do d=/sys/class/drm/$conn"));
+        assert!(drm.contains("for f in status modes") && !drm.contains("ls "));
+        let (_, gpu) = TEXTS.iter().find(|(n, _)| *n == "gpu.txt").expect("gpu.txt");
+        assert!(gpu.contains("/dev/dri/renderD128") && gpu.contains("/sys/kernel/gpu/gpu_model") && gpu.contains("dumpsys SurfaceFlinger"));
+        assert!(!gpu.contains("ls /sys") && !gpu.contains("ls /proc") && !gpu.contains('*'), "named files only");
+        // every /sys path it reads is one file by name
+        for tok in gpu.split_whitespace().filter(|t| t.starts_with("/sys/")) {
+            assert!(!tok.ends_with('/'), "{tok}");
         }
     }
 

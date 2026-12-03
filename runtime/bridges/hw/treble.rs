@@ -543,11 +543,12 @@ pub fn classify_thermal_zone(kind: &str) -> Option<ThermalClass> {
         return Some(ThermalClass::Ddr);
     }
 
-    // CPU zones (Qualcomm cpu-*/cpuss-*, Tensor/Exynos BIG/MID/LITTLE, MediaTek mtkts_cpu*/mtkts_ap*, generic cpu*)
+    // CPU zones (Qualcomm cpu-*/cpuss-*, Tensor/Exynos BIG/MID/LITTLE and CPUCL0/1/2, MediaTek mtkts_cpu*/mtkts_ap*)
     if lower == "cpu"
         || lower == "big"
         || lower == "mid"
         || lower == "little"
+        || matches!(lower.as_str(), "cpucl0" | "cpucl1" | "cpucl2")
         || lower.starts_with("cpu-")
         || lower.starts_with("cpuss-")
         || lower.starts_with("cpu_")

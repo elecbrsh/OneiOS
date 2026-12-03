@@ -317,7 +317,8 @@ impl Thermal {
             None => {
                 let samsung = Sensors::find(&root);
                 let samsung_specific = samsung.as_ref().is_some_and(|s| {
-                    if !s.zones.is_empty() {
+                    // G3D also appears on Tensor, where the other zones need the Treble classifier.
+                    if s.zones.iter().any(|zone| zone.kind != "G3D") {
                         return true;
                     }
                     let r = s.read();

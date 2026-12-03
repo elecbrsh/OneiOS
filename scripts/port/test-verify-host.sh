@@ -59,6 +59,16 @@ phone SM-S948B m1q SM8850 canoe kgsl;      expect 2 "device=m1q (expected m3q)" 
 phone SM-A566E a56x s5e8855 s5e8855 amdgpu; expect 0 "amdgpu render node: /dev/dri/renderD128" "the A56 passes, with its render node"
 grep -qF "profile ok (a56)" "$T/out" || fail "A56 profile line"
 phone SM-A566E a56x s5e8855 s5e8855 none;  expect 0 "amdgpu render node: none" "an A56 without the render node says so"
+phone SM-A576B a57x s5e8865 erd8865 amdgpu
+mkdir -p "$T/root/sys/class/drm/card1-DSI-1"
+printf '%s\n' 1080x2340@120hs 1080x2340@60hs > "$T/root/sys/class/drm/card1-DSI-1/modes"
+expect 0 "profile ok (a57)" "the A57 passes"
+grep -qF "amdgpu render node: /dev/dri/renderD128" "$T/out" &&
+  grep -qF "panel modes (/sys/class/drm/card1-DSI-1):" "$T/out" &&
+  grep -qxF "1080x2340@120hs" "$T/out" || fail "A57 render and panel facts"
+phone SM-A576B a57x s5e8865 erd8865 none;   expect 0 "amdgpu render node: none" "an A57 without the render node says so"
+phone SM-A576B a57x s5e8855 erd8865 none;   expect 2 "expected s5e8865" "an A57 model on the A56 SoC is refused"
+phone SM-A576B a56x s5e8865 erd8865 none;   expect 2 "device=a56x (expected a57x)" "an A57 model with the A56 codename is refused"
 phone "Mi A3" laurel_sprout SM6125 trinket kgsl; expect 0 "profile ok (xiaomi-mi-a3)" "the Xiaomi Mi A3 (SM6125) passes"
 phone "Mi A3" laurel_sprout "" trinket kgsl;     expect 0 "profile ok (xiaomi-mi-a3)" "the Xiaomi Mi A3 with empty ro.soc.model and board=trinket passes"
 phone "Mi A3" laurel_sprout Trinket trinket kgsl; expect 0 "profile ok (xiaomi-mi-a3)" "the Xiaomi Mi A3 (Trinket) passes"
