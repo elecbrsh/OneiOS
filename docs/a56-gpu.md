@@ -273,11 +273,11 @@ the ABI names no BOs in a submission.
 
 **amdgpu winsys and screen (0004, 0005, 0007).** The amdgpu winsys on Darwin compares two GPU descriptors as equal only when
 they are the same descriptor (Darwin cannot compare file descriptions; it logged a warning for each screen).
-`oneios_radeonsi_screen_create` opens the GPU descriptor, parses Gallium's and radeonsi's option tables (as the pipe
-loader merges them), captures Mesa's `stderr` during `radeonsi_screen_create` (via a non-blocking pipe under the screen
-lock, re-emitting it to `stderr`, forwarding every non-vdrm line to `os_log`/`mesa_log`, and populating `why` with the
-most specific `amdgpu:`/`radeonsi:` line if creation fails), and closes its descriptor (the winsys keeps a duplicate);
-NULL with the reason in `why`, from `vdrm_darwin_last_error()` or the captured Mesa `stderr`. Patch `0007` adds Samsung
+`oneios_radeonsi_screen_create` opens the GPU descriptor, parses Gallium's and radeonsi's option tables, and closes its
+descriptor after screen creation (the winsys keeps a duplicate). On Darwin, it reports screen creation to the unified
+log and returns the vdrm error when available. A screen failure after the vdrm connection succeeds returns
+`radeonsi: screen initialization failed`. On Linux, it still captures Mesa's `stderr` and uses the most specific
+`amdgpu:` or `radeonsi:` line as the failure reason. Patch `0007` adds Samsung
 Xclipse 540 (`FAMILY_XCLIPSE = 0x93`, DRM 3.49 over virtio, custom GFX 11.x/10.x minors, addrlib, non-fatal FW queries,
 `AMDGPU_INFO_MEMORY` fallback, and zero-cache/CU/attribute-ring guards). On Linux the
 same file opens the first `virtio_gpu` render node instead (for the host build). The library's sources and exported
@@ -1050,10 +1050,11 @@ exposed why guest `radeonsi` screen creation failed:
    `attribute_ring_size_per_se` never divide by zero or allocate a 0-byte `attribute_pos_prim_ring`. Updated
    `gpu3d_amdgpu.rs` to report `Samsung Xclipse 540 (73a0)` for `FAMILY_XCLIPSE` and log `ext_rev` and `gfx M.N` on
    probe.
-4. **Lasting `stderr` diagnostic capture (`0005-oneios-radeonsi-screen.patch`, `air_metal.c`, `gl_core.c`):**
-   `oneios_radeonsi_screen_create` now captures Mesa's `stderr` during `radeonsi_screen_create` via a non-blocking pipe,
-   re-emits it to `stderr`, forwards every non-vdrm line to `os_log`/`mesa_log`, and returns the most specific
-   `amdgpu:`/`radeonsi:` line in `why` (and therefore in `oneios-gpu-text` in `xnuhost.log`).
+4. **Screen diagnostics (`0005-oneios-radeonsi-screen.patch`, `air_metal.c`, `gl_core.c`):**
+   The 2026-11-29 build captured Mesa's `stderr` during screen creation. The A57 boot on 2026-12-03 showed
+   that the iOS 16.5 backboardd sandbox kills the process at the capture helper's `dup2` call. The Darwin
+   build now uses its existing unified-log reporting and vdrm error without redirecting the client's file
+   descriptors. The host screen test checks the Darwin constructor's imports for `dup2` and `pipe`.
 5. **Clean `nil` return on screen failure (`plugin/redwoodmetal.m`):** `OneiOSRadeonMetalDevice -initWithAcceleratorPort:`
    now releases itself and returns `nil` when `libOneiOSRadeonAir.dylib` or the `radeonsi` screen cannot be opened, so
    processes like `chronod` gracefully take their no-Metal path instead of crashing on a `(noGPUscreen)` stub.
@@ -1064,7 +1065,7 @@ exposed why guest `radeonsi` screen creation failed:
 - `userland/metal-amd/host-test.sh`: `patches` (`0001`–`0007`, `5001`–`5002`), `linux`, `vdrm` (51/51), and `screen`
   (`tests/radeonsi_screen_test.c`: full Mesa `radeonsi` + `amdgpu_winsys` + `addrlib` + ACO screen & context creation
   over Darwin `vdrm` with exact A56 `SM-A566E` values for GFX 11.0 + 0 SDMA + zero cache + FW/MEMORY fallback, GFX 11.4 +
-  2 SEs, plus DRM 3.40 and unknown family 999 failures proving `stderr` capture into `why` and `os_log`).
+  2 SEs, plus DRM 3.40 and unknown family 999). The 2026-11-29 run checked the original capture implementation.
 
 **Expected proof lines on the next A56 boot:**
 - `xnuhost.log`: `gpu: amdgpu on /dev/dri/renderD128: amdgpu 3.49.0, device 0x73a0 rev 0x00 ext_rev 0x.. family 147, gfx 11.N, ...`
