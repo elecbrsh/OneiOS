@@ -2822,21 +2822,30 @@ service of that name fairplayd's IOKit channel had nothing to connect to, and dr
 `kernel/build-hosted.sh` adds it to the link like keystore) stands the service back up in software — the pattern
 of the software `AppleKeyStore` (`keystore/`, 0022): an `IOService` of class **`FairPlayIOKit`** with a user
 client whose `externalMethod` answers selectors 0-5 as the open/init handshake, answers the **device-identity
-provisioning** surface in software (selector 6 device identity — a self-signed, per-device certificate whose
-root is derived from the Data store's identity; selector 7 keyseed — a per-device, per-label 32-byte key;
-selector 8 verify identity — check a blob's self-signature; selector 9 device type — the OneiOS device-type
-answer, mirroring the FairPlay core provider's `getDeviceType`; selector 10 scoped identity sign — the device
-id self-signed with a caller scope label, an optional request payload and an explicit mode byte, mirroring the
-Android client's `sign(DataBufferView, IBag, BundleInfoWrapper, byte)`), and logs every other selector once per
-selector and process (`oneios-fairplay: selector N from NAME: 0x...`), returning `0xe00002c7` "not answered by
-this service".
+provisioning** surface in software under the RECOVERED wire shapes of the shipped fairplayd.H2 binary
+(`kernel/patches/oneios-hosted/fairplay/ABI-fairplayd.md`: `IOConnectCallStructMethod` only, 209 call sites;
+21 the 552-byte in-place workhorse, 22/23 NULL-input/byref-out queries, 26 the 16-byte control op) — selector
+21 scoped identity sign (the `OFS1` blob: a self-signed, per-device certificate whose root is derived from the
+Data store's identity, bound to a caller scope label and optional request, mode byte 0 basic / 1 full); selector
+22 device identity (the `OFP1` certificate); selector 23 hardware info (the **new** operation the
+AppleMediaServices evidence demands: a 24-byte kind-tagged record, kind in 1..20, `OHW1`, OneiOS's own kind
+allocation); selector 26 device type (the OneiOS code first-word, model prefix in the 16-byte frame); selectors
+7 keyseed and 8 verify identity keep their OneiOS numbers (shapes fitting no recovered frame) — and logs every
+other selector once per selector and process (`oneios-fairplay: selector N from NAME: 0x...`), returning
+`0xe00002c7` "not answered by this service" (**never** `0xE00002BD`/`kIOReturnUnsupported` on any path: a
+lockdownd-style wrapper treats it as reopen). The three entitled user-client spellings
+(`com_apple_driver_FairPlayIOKitUserClient` served by default, `AvpFairPlayUserClient`,
+`com_apple_driver_TestIOKitUserClient`) register as classes sharing the table, per identityd's entitlement list
+(`ABI-identityd-lockdownd.md` §1.1-1.2), and each spelling's open is logged once.
 A start self-test (RFC 4231 HMAC vector, derivations repeat and differ, blob sign/verify and tamper rejection —
-including the scoped-identity blob) starts nothing if it fails; the identity is published in the registry
-(`OneiOSFairPlayDeviceId`, `OneiOSFairPlayDeviceType(Model)` etc.).
+identity, scoped and all twenty hardware-info kinds) starts nothing if it fails; the identity is published in
+the registry (`OneiOSFairPlayDeviceId`, `OneiOSFairPlayDeviceType(Model)` etc.).
 
-- **Selector numbers are provisional**: the real kext is obfuscated, so 6-10 are OneiOS's own until a staged
-  boot's `oneios-fairplay: selector N from fairplayd` lines map the real ABI; the tool mirrors the table
-  (`tools/oneios-tool/crates/oneios-corefp/src/selectors.rs`) and `kernel/tests/host.sh` checks the two agree.
+- **Recovered shapes, assignments `[U]`**: the wire shapes 21/22/23/26 are facts from the shipped binaries, but
+  which operation rides each number is OneiOS's own until a staged boot's `oneios-fairplay: selector N from
+  fairplayd` lines map the real per-operation numbers (7/8 keep theirs uncontradicted); the tool mirrors the
+  table (`tools/oneios-tool/crates/oneios-corefp/src/selectors.rs`) and `kernel/tests/host.sh` checks the two
+  agree — and enforces the never-`0xE00002BD` doctrine and the three-leaf registration.
 - **Default off**: `oneios-fairplay=1` starts it (no booted A/B comparison exists yet; an S24 Ultra default is
   not flipped without one — host.sh enforces the off default).
 - Not a security boundary and **not the real FairPlay**: its purpose is a **working FairPlay channel** (the
@@ -2855,3 +2864,42 @@ including the scoped-identity blob) starts nothing if it fails; the identity is 
   `iokit` record's flags), against the kernel headers; **not booted here**: what a staged boot must show is the
   start line, the selector map, `OneiOSFairPlayDeviceId` in the registry, and `corefp boot LOG` free of
   fairplayd's `error = 3` and the lockdownd/accountsd hang.
+
+## 0119-gpu-open-answer-as.patch (2026-12-03, the backboardd crash-loop hotfix)
+
+Apple's shader-graph compiler in `backboardd` (`DG::GenerateFunctionDigraph`, `E5DB::GetE5FunctionInformation`,
+`DG::AddTensorLabel` in the 27.2.1 cache's shapes) opens `AGXAccelerator` with its escaped device type
+`0x41476e2x`, one open type the NativeAdreno bridge never served (`native_adreno_new_user_client` answers every
+type that is not `0x4149`/`0x4148`/the markers with `kIOReturnUnsupported`). The refusal was fatal: the compiler
+ran on the nil connection (x0=0, x1=0x200000003, x2=0x5080001513, the base `0x41476e20` twice in the faulting
+thread's registers) and took a translation fault (`esr=0x9200000f`, far page `managed=-1`, e.g. `0x1f6faebdc`,
+then `0x1e2826bdc` from the re-spawn) **in the same instant as the refusal**, every life of the process
+(`out/session-logs/2026-12-03-sbcrash/xnuhost.log`: refusals 61659.267 pid 63 → exit 61659.267; 61701.611 pid 246
+→ exit 61701.909; re-spawns 246, 318). `runningboardd` then killed SpringBoard and the widget extensions
+(Interactive resistance) and the loop restarted — the reason the phone sat in a backboardd crash loop.
+
+What changed (`iokit/Kernel/IOUserClient.cpp`, in `is_io_service_open_extended` right after the service's
+`newUserClient`): when the service is the accelerator, the open came back `kIOReturnUnsupported` with no client,
+and the type is in the audited range **0x41476e20..0x41476e23** (the low nibble is that one client's
+privilege/channel bits), the kernel re-enters the SAME service with the device surface that already works
+(open type `0x4149`, `AGXDeviceUserClient`) and answers the caller with its result:
+
+- `oneios-gpu-open-answer: backboardd[63] AGXAccelerator type 0x41476e23 -> answered as 0x4149 (this bridge's
+  software AGX device surface, AGXDeviceUserClient)` — once per type per boot; the 0031 `oneios-gpu-open` line
+  then shows the true final answer.
+- `oneios-gpu-open-answer=0` restores the plain refusal.
+- The answer is honest: the caller gets this boot's software AGX device surface (the same full connection the
+  Metal plug-in holds), not Apple's original escaped semantics, which this bridge does not implement.
+
+Audited against every client that died on a refusal (the whole boot log): only `0x41476e23` correlates with a
+death, exactly, both times, with no other refusal nearer than seconds. All the other refusals keep their answers:
+the plug-in's progress markers (their unsupported verdict is DATA — `NativeAdrenoMetalPlugin.mm` branches on it),
+its text rows (0039), IOGPU's type 1 (0111's opt-in surface, tolerated with a warning), and the already-served
+`0x4148`/`0x4149` never reach the hook (`*res` must be exactly unsupported with no client).
+
+Tests: `kernel/tests/host.sh` extracts the marked table fragment out of the patch (`oneios_gpu_open_answer_types_begin/_end`)
+and compiles it against `gpu/tests/test_open_answer.c` — the whole `0x4147xxxx` space walks to exactly the four
+answers, both sides of the range refuse, the coarse stride over all of 32 bits answers nothing stray, and the
+refusal audit of the sbcrash boot stands; the general guarded-hook check covers the new hook. Incremental build
+into the display work's tree: `HOSTED_OUT=s24u-frames120-24a kernel/build-hosted.sh` (joins `sheng-vsync-grid`
+and `display-ack=send` in the same `kernel.kc`).

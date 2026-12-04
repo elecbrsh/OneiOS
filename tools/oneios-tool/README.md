@@ -688,6 +688,39 @@ An edited file keeps its keys' order and is written as Python's `json.dump(..., 
 non-ASCII as `\uXXXX`, a newline at the end), so a file the scripts edited before reads the same. Tests: 4 unit
 tests (paths, selectors, the written bytes against `json.dumps`' for the same edits).
 
+## devices: the supported OneiOS host phones (2026-12-03)
+
+`oneios-tool devices` (crate `crates/oneios-phone`, `devices.rs`) prints the OneiOS host table — the phones xnuhost
+knows, from `runtime/bridges/hw/host_device.rs` (the source of truth; `crates/oneios-phone/src/host.rs` mirrors it and
+`table_matches_the_bridges` keeps them in sync) — so the OneOS app's device-support check can read the host-device list
+instead of a hardcoded app list. `runtime/package.sh` writes it as a runtime package's `lib/devices.json` (step 1e),
+beside `lib/switches.json`; a phone added to the host table is in the manifest with no other change.
+
+```
+oneios-tool devices [--json] [--runtime DIR]   # --json the manifest ({devices: [...]}), else a human table
+```
+
+`devices --json` is `{"devices": [{"name", "label", "models": [...], "devices": [...], "socs": [...], "platforms": [...],
+"takeover"}]}`, one object per host row. The OneOS app reads it with `OneiosSystem.hostDevicesOf` (docs/oneios.md,
+"the device list is de-centralized into the OneiOS repo") and matches a phone's `ro.product.model`/soc with
+`offeredOnHost`. Test: `devices.rs`'s `the_manifest_lists_every_host_row`.
+
+**The committed copy at the repo root** (2026-12-03): `devices.json` is the same manifest, committed at the repo root
+so the OneOS app can fetch it from
+`https://raw.githubusercontent.com/akshaynexus/OneiOS/main/devices.json` before any runtime is staged (its resolution
+order: this fetch, the app's last-good cached copy, the staged runtime's `lib/devices.json`, the built-in app list).
+It is generated, never edited by hand: `devices.rs`'s
+`the_committed_devices_json_matches_the_table` (`cargo test -p oneios-phone`) fails with the refresh command when the
+host table moved and the commit was not refreshed —
+
+```
+cargo run --release --manifest-path tools/oneios-tool/Cargo.toml -- devices --json > devices.json
+```
+
+— and the refreshed file is committed in the same commit as the host-table change. `runtime/package.sh` still writes
+`lib/devices.json` from the tree's own tool (step 1e), so a runtime package always carries its own tree's table; the
+committed copy is for the app's fetch alone.
+
 ## switches and conf: xnuhost's switches and an image's xnuhost.conf (2026-11-25)
 
 `oneios-tool switches` and `oneios-tool conf` (crate `crates/oneios-conf`) are what the OneOS app's Switches screen
@@ -2052,9 +2085,19 @@ Limits:
 - `xnu.macho`'s own `__DWARF` sections (source 2) were not met in a real file; a dSYM (sources 1 and 3 share the
   reader) and the debug map were.
 
+**`log thermal` (2026-12-03): the thermal bridge's side.** Five tables from the bridge's own lines: the level changes
+(`level`, `was`, `by` which rule, and the case/SoC/zone/battery readings), the host's cap steps (`step`, the level,
+the mask the P vCPUs sit on), the load line (host CPU %, sys/user/irq, swap in/out, xnuhost %, battery C and state
+with the charging current, case C, SoC C and its zone), the clocks line (one row per cpufreq policy: `busy%`,
+`mean_mhz`, `top_mhz`, `at_top%`, `under_half%`), and a per-level span summary (changes, total/max seconds, the share
+of the boot). The notes end with the bounce count: a level A that returns inside 150 s of leaving (`A -> B -> A`), the
+shape of the case rule riding its SLEEPING threshold when the phone runs hot — one cap toggle each (thermal_step
+re-places every vCPU). Built from the 2026-12-03 S24 Ultra sessions, where the case rode 47-50 C: 15 SLEEPING-in,
+12 out. Tested: `cargo test -p oneios-log` (`synthetic.rs` `thermal_report`).
+
 ## log
 
-`oneios-tool log stacks|timeline|summary|diff|gpu|cpu|display|perf|pen LOG...` reads an xnuhost session log
+`oneios-tool log stacks|timeline|summary|diff|gpu|cpu|display|perf|thermal|pen LOG...` reads an xnuhost session log
 ([todo_rust.md](todo_rust.md) has each subcommand). No Python original.
 
 `log perf`'s table of the host vCPUs (`perf: cpuN` lines) has a column `host_wait%` since 2026-11-23: the vCPU thread's

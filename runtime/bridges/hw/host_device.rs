@@ -371,6 +371,31 @@ static TABLE: [HostDevice; 10] = [
         env: &["ONEIOS_BRIGHT_MAX=2047"],
         takeover: false,
     },
+    // Galaxy S23 (base), docs/s23.md, profiles/host-galaxy-s23-sm8550.toml. [F] SM-S911*, dm1q, SM8550, platform
+    // kalama (OneiOS issue #111: SM-S911B, board kalama/SM8550, Android 17 One UI 9 S911BXXUAGZIF, kernel
+    // 5.15.197-android13, root DirtyFrag). The S23 family's base (dm1q = S23, dm2q = S23+, dm3q = S23 Ultra; the
+    // OneOS app's s-8550 profile is SM-S911/dm1q/SM8550, matching this row).
+    // panel-fallback=1080x2340@120 [F]: the S23's panel is FHD+ 1080x2340 at up to 120 Hz (the issue reads modes
+    // 120/96/60/48/40/32/30/24/20/10); only the mode assumed where the panel cannot be read (the display helper's
+    // SurfaceFlinger report still wins). GPU: Adreno 740 v2 (/dev/kgsl-3d0, /dev/dri/card0+renderD128), the same
+    // drm2kgsl/KGSL-SVM path as the S24 — no new host GPU model (gpu3d.rs reads the chip generically).
+    // CPU: Cortex-X3 x1 / A715 x2 / A710 x2 / A510 x3, all Arm implementer 0x41, so the bridges' topology rule
+    // makes the A510 cluster E and the rest P (no Oryon exception); ARMv9 with hardware PAC, so `non-pac-emu` stays
+    // off. No per-device cpufreq class mask needed (a normal big.LITTLE).
+    // Not set (all [U] until an S23 runs): the SoC thermal rule's trips (the SM8750s' 105/125 C are not assumed),
+    // pen (the S23 has no S Pen), a backlight cap, the corner radius, encoder=auto's codec path, the Bluetooth
+    // HAL and the touch/thermal node names. takeover: false.
+    HostDevice {
+        name: "galaxy-s23",
+        label: "Galaxy S23 (SM-S911, SM8550)",
+        models: &["SM-S911"],
+        devices: &["dm1q"],
+        socs: &["SM8550"],
+        platforms: &["kalama"],
+        config: &["panel-fallback=1080x2340@120"],
+        env: NONE,
+        takeover: false,
+    },
 ];
 
 /// The table, in match order (the home device first).

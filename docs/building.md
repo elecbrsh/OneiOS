@@ -1000,10 +1000,11 @@ kernel config, KGSL, panel, touch, haptics, battery, Bluetooth HAL kind, SELinux
 tools/probe/s25-probe.sh /data/local/tmp/` then `adb shell su -c 'sh /data/local/tmp/s25-probe.sh'` (`... s25-probe.sh s25-plus` on an S25+: the output names only); it prints the
 path of `oneios-<s25|s25-plus>-probe-<time>.tar.gz` (a folder per run; with the runtime staged, `gpu_crash.txt` holds gpuctl's crash-buffer lines and tombstones). What each file decides: [s25.md](s25.md).
 
-`scripts/port/verify-host.sh` is the read-only host preflight (root, One UI running). It checks the model, codename
-and SoC together, then prints the GPU node or KGSL chip ID and udmabuf limits. On the Galaxy A57
+The read-only host preflight, `scripts/port/verify-host.sh`, checks the model, codename and SoC together while
+One UI is running. It covers the S24 Ultra, S25 family, S26 family, Galaxy A56, Galaxy A57, Galaxy S23, and Xiaomi
+Mi A3. It prints the GPU node or KGSL chip ID and udmabuf limits. On the Galaxy A57
 (`SM-A576`/`a57x`/`s5e8865`) it also prints the modes on `card1-DSI-1`. An unsupported combination exits 2.
-The stand-in tests run with `sh scripts/port/test-verify-host.sh` or part `port` of `runtime/host-tests.sh`.
+Run the stand-in tests with `sh scripts/port/test-verify-host.sh` or part `port` of `runtime/host-tests.sh`.
 `adb push scripts/port/verify-host.sh /data/local/tmp/` then `adb shell su -c 'sh /data/local/tmp/verify-host.sh'`.
 The [Galaxy A57 port record](a57.md) gives the first hosted iOS 16.5 session steps.
 The Ultra's host record is `profiles/host-galaxy-s25-ultra-sm8750.toml`; its bring-up deltas (Adreno 830 fence
